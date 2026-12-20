@@ -22,7 +22,7 @@ h2{font-size:21px;margin:8px 0 4px}h3{font-size:16px;margin:4px 0 10px}
 button,.btn{border:0;border-radius:12px;background:var(--purple);color:white;padding:10px 14px;font:inherit;cursor:pointer}button.secondary{background:#eee7f7;color:var(--purple)}button.danger{background:#f9e9ed;color:#a33d58}button:disabled{opacity:.5}
 input,textarea,select{width:100%;border:1px solid #e5dbea;border-radius:11px;padding:11px;background:white;color:var(--ink);font:inherit;margin:5px 0 10px}textarea{min-height:90px;resize:vertical}label{font-size:13px;font-weight:700;color:var(--muted)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.row button{flex:0 0 auto}.item{padding:12px 0;border-bottom:1px solid var(--line)}.item:last-child{border:0}.item p{margin:4px 0;color:var(--muted);white-space:pre-wrap}.tag{display:inline-block;background:#f1eafb;color:var(--purple);border-radius:30px;padding:3px 9px;font-size:11px}
-.bigtime{font-size:48px;font-weight:800;text-align:center;letter-spacing:1px;margin:18px 0}.center{text-align:center}.empty{padding:22px;text-align:center;color:var(--muted)}.check{width:auto;margin-right:8px}.notice{font-size:12px;color:var(--muted);margin-top:12px}
+.bigtime{font-size:48px;font-weight:800;text-align:center;letter-spacing:1px;margin:18px 0}.center{text-align:center}.empty{padding:22px;text-align:center;color:var(--muted)}.check{width:auto;margin-right:8px}.notice{font-size:12px;color:var(--muted);margin-top:12px}.uploadbox{border:1.5px dashed #cdbbe5;border-radius:15px;padding:14px;background:#fbf9fe;margin:10px 0}.uploadbox input{background:transparent}.progressnote{font-size:13px;color:var(--purple);font-weight:700;margin-top:8px}.quiz-choice{border:1px solid #e5dbea}
 @media(min-width:600px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}main{padding-top:22px}}
 </style>
 </head>
@@ -36,6 +36,9 @@ input,textarea,select{width:100%;border:1px solid #e5dbea;border-radius:11px;pad
 <button data-page="focus"><span>◷</span>Focus</button>
 <button data-page="more"><span>☼</span>More</button>
 </nav>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://unpkg.com/mammoth@1.8.0/mammoth.browser.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 const $=s=>document.querySelector(s), app=$("#app");
 const load=()=>{try{return JSON.parse(localStorage.getItem("studybloom")||"{}")}catch{return {}}};
@@ -43,7 +46,10 @@ let db=Object.assign({tasks:[],cards:[],notes:[],exams:[],journal:[],sessions:[]
 function save(){localStorage.setItem("studybloom",JSON.stringify(db));}
 let page="home",timer=null,remaining=25*60,running=false,mode="focus",quizIndex=0,quizSet=[];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-function go(p){page=p;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===p));render();}
+function paintPage(){document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===page));render();}
+function go(p){if(p===page)return;page=p;history.pushState({studyBloomPage:p},"","#"+p);paintPage();}
+window.addEventListener("popstate",e=>{page=(e.state&&e.state.studyBloomPage)||"home";paintPage();});
+history.replaceState({studyBloomPage:page},"","#"+page);
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>go(b.dataset.page));
 function shell(title,sub=""){return `<h2>${title}</h2>${sub?`<p class="muted">${sub}</p>`:""}`}
 function home(){let done=db.tasks.filter(x=>x.done).length,total=db.tasks.length,pct=total?Math.round(done/total*100):0;return `
@@ -57,7 +63,62 @@ function home(){let done=db.tasks.filter(x=>x.done).length,total=db.tasks.length
 <button class="tile" onclick="go('journal')"><span class="emoji">🌱</span><b>Little Lessons</b><small>Learning journal</small></button>
 <button class="tile" onclick="go('planner')"><span class="emoji">✅</span><b>Daily Planner</b><small>Tasks & deadlines</small></button></div>
 <div class="card"><b>Coming up</b>${db.exams.filter(e=>e.date>=new Date().toISOString().slice(0,10)).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,2).map(e=>`<div class="item">${esc(e.name)} <span class="tag">${esc(e.date)}</span></div>`).join("")||'<p class="muted">No upcoming exams yet. Add one in ExamBuddy.</p>'}</div>`}
-function recall(){return `${shell("Recall Room","Create flashcards and test what you remember.")}<div class="card"><h3>Make a flashcard</h3><label>Subject</label><input id="csub" placeholder="e.g. General Mathematics"><label>Question / Front</label><textarea id="cq" placeholder="Write a question or term"></textarea><label>Answer / Back</label><textarea id="ca" placeholder="Write the answer"></textarea><button onclick="addCard()">Save flashcard</button></div><div class="card"><div class="row"><b>Your flashcards (${db.cards.length})</b><button class="secondary" onclick="startQuiz()">Practice quiz</button></div>${db.cards.map((c,i)=>`<div class="item"><span class="tag">${esc(c.subject||"General")}</span><b>${esc(c.q)}</b><p>${esc(c.a)}</p><button class="danger" onclick="del('cards',${i})">Delete</button></div>`).join("")||'<div class="empty">Your flashcards will appear here.</div>'}</div><div id="quiz"></div>`}
+function recall(){return `${shell("Recall Room","Create flashcards, practice recall, or turn your study materials into a reviewer.")}<div class="card"><h3>Make a flashcard</h3><label>Subject</label><input id="csub" placeholder="e.g. General Mathematics"><label>Question / Front</label><textarea id="cq" placeholder="Write a question or term"></textarea><label>Answer / Back</label><textarea id="ca" placeholder="Write the answer"></textarea><button onclick="addCard()">Save flashcard</button></div>
+<div class="card"><h3>✨ Create from a screenshot or file</h3><p class="muted">Upload a photo of notes, PDF, Word document, or text file. StudyBloom will extract the text and prepare a draft reviewer plus flashcards.</p>
+<div class="uploadbox"><label>Select study material</label><input id="studyfile" type="file" accept="image/*,.pdf,.txt,.md,.docx" onchange="processStudyFile(event)"><div class="notice">Supported: JPG, PNG, WEBP, PDF, DOCX, TXT, MD. For screenshots, make sure the text is clear.</div></div>
+<div id="fileStatus" class="progressnote" aria-live="polite"></div><div id="generatedPreview"></div></div>
+<div class="card"><div class="row"><b>Your flashcards (${db.cards.length})</b><button class="secondary" onclick="startQuiz()">Practice quiz</button></div>${db.cards.map((c,i)=>`<div class="item"><span class="tag">${esc(c.subject||"General")}</span><b>${esc(c.q)}</b><p>${esc(c.a)}</p><button class="danger" onclick="del('cards',${i})">Delete</button></div>`).join("")||'<div class="empty">Your flashcards will appear here.</div>'}</div><div id="quiz"></div>`}
+function cleanExtractedText(text){return String(text||"").replace(/\r/g,"\n").replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim();}
+async function extractStudyText(file){
+ const ext=(file.name.split(".").pop()||"").toLowerCase();
+ if(file.type.startsWith("image/")){
+  if(!window.Tesseract)throw new Error("Image text reader could not load. Check your internet connection and try again.");
+  const result=await Tesseract.recognize(file,"eng");return result.data.text||"";
+ }
+ if(ext==="pdf"||file.type==="application/pdf"){
+  if(!window.pdfjsLib)throw new Error("PDF reader could not load. Check your internet connection and try again.");
+  pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+  const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let pages=[];
+  for(let i=1;i<=pdf.numPages;i++){const p=await pdf.getPage(i),c=await p.getTextContent();pages.push(c.items.map(x=>x.str).join(" "));}
+  return pages.join("\n\n");
+ }
+ if(ext==="docx"){
+  if(!window.mammoth)throw new Error("Word document reader could not load. Check your internet connection and try again.");
+  return (await mammoth.extractRawText({arrayBuffer:await file.arrayBuffer()})).value||"";
+ }
+ if(["txt","md"].includes(ext)||file.type.startsWith("text/"))return await file.text();
+ throw new Error("Unsupported file type. Use an image, PDF, DOCX, TXT, or MD file.");
+}
+function makeStudyDraft(raw,subject){
+ const text=cleanExtractedText(raw),lines=text.split(/\n+/).map(s=>s.trim()).filter(Boolean);
+ const sentences=text.replace(/\n/g," ").match(/[^.!?]+[.!?]?/g)||[];
+ const unique=[];sentences.map(s=>s.trim()).filter(s=>s.length>35&&s.length<320).forEach(s=>{if(!unique.some(x=>x.toLowerCase()===s.toLowerCase()))unique.push(s)});
+ const headings=lines.filter(s=>s.length<90&&s.length>2&&!/[.!?]$/.test(s)).slice(0,12);
+ const reviewer=[headings.length?"KEY TERMS / TOPICS\n"+headings.map(s=>"• "+s).join("\n"):"",unique.length?"IMPORTANT POINTS\n"+unique.slice(0,18).map(s=>"• "+s).join("\n"):text.slice(0,5000)].filter(Boolean).join("\n\n");
+ const cards=[];
+ for(const line of lines){const m=line.match(/^(.{2,75}?)\s*(?:—|–|:)\s*(.{8,180})$/);if(m)cards.push({q:"Explain: "+m[1].trim(),a:m[2].trim()});if(cards.length>=20)break;}
+ if(cards.length<5)unique.slice(0,20-cards.length).forEach(s=>cards.push({q:"What is an important point about "+(subject||"this topic")+"?",a:s.length>125?s.slice(0,122).trim()+"…":s}));
+ return {reviewer,cards:cards.slice(0,20)};
+}
+async function processStudyFile(event){
+ const file=event.target.files&&event.target.files[0];if(!file)return;
+ const status=$("#fileStatus"),preview=$("#generatedPreview");if(status)status.textContent="Reading "+file.name+"…";if(preview)preview.innerHTML="";
+ try{
+  const raw=await extractStudyText(file),subject=file.name.replace(/\.[^.]+$/,"").replace(/[_-]+/g," ").trim()||"Imported material";
+  if(raw.trim().length<40)throw new Error("Not enough readable text found. Try a clearer screenshot or text-based PDF.");
+  window.studyBloomDraft={...makeStudyDraft(raw,subject),subject,fileName:file.name};
+  if(status)status.textContent="Text extracted! Review the draft before saving.";
+  if(preview)preview.innerHTML=`<div class="item"><span class="tag">${esc(file.name)}</span><b>Draft reviewer</b><p>${esc(window.studyBloomDraft.reviewer.slice(0,1400))}${window.studyBloomDraft.reviewer.length>1400?"…":""}</p><p class="muted">${window.studyBloomDraft.cards.length} flashcards prepared.</p><label>Reviewer title</label><input id="draftTitle" value="${esc(subject)}"><label>Reviewer content</label><textarea id="draftReviewer" style="min-height:180px">${esc(window.studyBloomDraft.reviewer)}</textarea><label>Flashcard subject</label><input id="draftSubject" value="${esc(subject)}"><div class="row"><button onclick="saveStudyDraft()">Save reviewer + flashcards</button><button class="secondary" onclick="showDraftCards()">Preview cards</button></div><div id="draftCardPreview"></div></div>`;
+ }catch(err){if(status)status.textContent="Couldn't process this file: "+err.message;}
+}
+function showDraftCards(){const d=window.studyBloomDraft,box=$("#draftCardPreview");if(!d||!box)return;box.innerHTML="<b>Flashcard preview</b>"+d.cards.map((c,i)=>`<div class="item"><b>${i+1}. ${esc(c.q)}</b><p>${esc(c.a)}</p></div>`).join("");}
+function saveStudyDraft(){
+ const d=window.studyBloomDraft;if(!d)return;const title=$("#draftTitle").value.trim()||d.subject,body=$("#draftReviewer").value.trim(),subject=$("#draftSubject").value.trim()||d.subject;
+ if(!body)return alert("The reviewer is empty. Please add some content first.");
+ db.notes.push({subject,title,body});d.cards.forEach(c=>db.cards.push({subject,q:c.q,a:c.a}));save();
+ alert("Saved! Your reviewer is in StudyVault and your flashcards are in Recall Room.");window.studyBloomDraft=null;render();
+}
+
 function vault(){return `${shell("StudyVault","Keep your notes and reviewers together.")}<div class="card"><h3>New note</h3><label>Subject / folder</label><input id="nsub" placeholder="Subject"><label>Title</label><input id="ntitle" placeholder="Note title"><label>Content</label><textarea id="nbody" placeholder="Write your notes here..."></textarea><button onclick="addNote()">Save note</button></div><div class="card"><b>Saved notes (${db.notes.length})</b>${db.notes.map((n,i)=>`<div class="item"><span class="tag">${esc(n.subject)}</span><b>${esc(n.title)}</b><p>${esc(n.body)}</p><button class="danger" onclick="del('notes',${i})">Delete</button></div>`).join("")||'<div class="empty">No notes saved yet.</div>'}<p class="notice">Tip: you can paste text from your reviewers here. Large PDF files are not stored in this first version.</p></div>`}
 function focus(){let mm=String(Math.floor(remaining/60)).padStart(2,"0"),ss=String(remaining%60).padStart(2,"0");return `${shell("FocusSpace","A calm place to concentrate.")}<div class="card center"><div class="row"><button class="${mode==='focus'?'':'secondary'}" onclick="setMode('focus')">Focus · 25 min</button><button class="${mode==='break'?'':'secondary'}" onclick="setMode('break')">Break · 5 min</button></div><div class="bigtime" id="clock">${mm}:${ss}</div><button onclick="toggleTimer()" id="timerbtn">${running?"Pause":"Start focus"}</button> <button class="secondary" onclick="resetTimer()">Reset</button><p class="muted">Keep this page open while the timer runs.</p></div><div class="card"><b>Completed focus sessions</b><h2>${db.sessions.length}</h2><p class="muted">Sessions completed on this device.</p></div>`}
 function exams(){return `${shell("ExamBuddy","Keep track of your upcoming examinations.")}<div class="card"><h3>Add an exam</h3><label>Subject / exam name</label><input id="ename" placeholder="e.g. General Math"><label>Date</label><input id="edate" type="date"><label>Topics to review</label><textarea id="etopics" placeholder="List the topics..."></textarea><button onclick="addExam()">Save exam</button></div><div class="card"><b>Your exams</b>${db.exams.sort((a,b)=>a.date.localeCompare(b.date)).map((e,i)=>{let days=Math.ceil((new Date(e.date+"T00:00:00")-new Date(new Date().toDateString()))/86400000);return `<div class="item"><b>${esc(e.name)}</b><span class="tag">${days<0?"Past":days===0?"Today":days+" days left"}</span><p>${esc(e.date)} · ${esc(e.topics)}</p><button class="danger" onclick="del('exams',${i})">Delete</button></div>`}).join("")||'<div class="empty">No exams added yet.</div>'}</div>`}
