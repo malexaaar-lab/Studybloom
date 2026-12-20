@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#7652a8">
+<meta name="description" content="StudyBloom — your personal study space.">
+<link rel="manifest" href="manifest.webmanifest">
+<title>StudyBloom</title>
+<style>
+:root{--ink:#39284e;--muted:#82738f;--purple:#7652a8;--lav:#b79ae8;--pale:#f8f5fc;--card:#fff;--line:#eee7f5;--green:#5c8c70}
+*{box-sizing:border-box}body{margin:0;background:var(--pale);color:var(--ink);font:15px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}
+header{background:linear-gradient(135deg,#7652a8,#b79ae8);color:white;padding:22px 18px 26px;border-radius:0 0 26px 26px}
+.headrow{display:flex;justify-content:space-between;align-items:center;gap:12px}.brand{font-size:25px;font-weight:800;letter-spacing:-.5px}.sub{opacity:.9;font-size:13px;margin-top:4px}
+main{max-width:760px;margin:auto;padding:16px 14px 90px}.welcome{margin:18px 2px}.welcome h1{font-size:23px;margin:0 0 3px}.muted{color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:12px 0;box-shadow:0 5px 18px #4d30600a}
+.progressbar{height:9px;background:#eee8f5;border-radius:20px;overflow:hidden;margin:9px 0}.progressbar span{display:block;height:100%;background:linear-gradient(90deg,#a98bd8,#7652a8);width:0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tile{border:1px solid var(--line);border-radius:16px;background:white;padding:15px;text-align:left;color:var(--ink);min-height:105px;cursor:pointer}.tile b{display:block;margin:7px 0 2px}.emoji{font-size:24px}.tile small{color:var(--muted)}
+nav{position:fixed;bottom:0;left:0;right:0;background:#ffffffed;backdrop-filter:blur(12px);border-top:1px solid var(--line);display:flex;justify-content:space-around;padding:8px 4px calc(8px + env(safe-area-inset-bottom));z-index:5}
+nav button{border:0;background:none;color:var(--muted);font-size:11px;padding:5px;min-width:55px}nav button span{display:block;font-size:20px}nav button.active{color:var(--purple);font-weight:800}
+h2{font-size:21px;margin:8px 0 4px}h3{font-size:16px;margin:4px 0 10px}
+button,.btn{border:0;border-radius:12px;background:var(--purple);color:white;padding:10px 14px;font:inherit;cursor:pointer}button.secondary{background:#eee7f7;color:var(--purple)}button.danger{background:#f9e9ed;color:#a33d58}button:disabled{opacity:.5}
+input,textarea,select{width:100%;border:1px solid #e5dbea;border-radius:11px;padding:11px;background:white;color:var(--ink);font:inherit;margin:5px 0 10px}textarea{min-height:90px;resize:vertical}label{font-size:13px;font-weight:700;color:var(--muted)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.row button{flex:0 0 auto}.item{padding:12px 0;border-bottom:1px solid var(--line)}.item:last-child{border:0}.item p{margin:4px 0;color:var(--muted);white-space:pre-wrap}.tag{display:inline-block;background:#f1eafb;color:var(--purple);border-radius:30px;padding:3px 9px;font-size:11px}
+.bigtime{font-size:48px;font-weight:800;text-align:center;letter-spacing:1px;margin:18px 0}.center{text-align:center}.empty{padding:22px;text-align:center;color:var(--muted)}.check{width:auto;margin-right:8px}.notice{font-size:12px;color:var(--muted);margin-top:12px}
+@media(min-width:600px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}main{padding-top:22px}}
+</style>
+</head>
+<body>
+<header><div class="headrow"><div><div class="brand">StudyBloom ♡</div><div class="sub">Your little space to learn and grow.</div></div><div style="font-size:28px">🌷</div></div></header>
+<main id="app"></main>
+<nav id="nav">
+<button data-page="home" class="active"><span>⌂</span>Home</button>
+<button data-page="recall"><span>▤</span>Recall</button>
+<button data-page="vault"><span>▣</span>Vault</button>
+<button data-page="focus"><span>◷</span>Focus</button>
+<button data-page="more"><span>☼</span>More</button>
+</nav>
+<script>
+const $=s=>document.querySelector(s), app=$("#app");
+const load=()=>{try{return JSON.parse(localStorage.getItem("studybloom")||"{}")}catch{return {}}};
+let db=Object.assign({tasks:[],cards:[],notes:[],exams:[],journal:[],sessions:[]},load());
+function save(){localStorage.setItem("studybloom",JSON.stringify(db));}
+let page="home",timer=null,remaining=25*60,running=false,mode="focus",quizIndex=0,quizSet=[];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function go(p){page=p;document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.page===p));render();}
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>go(b.dataset.page));
+function shell(title,sub=""){return `<h2>${title}</h2>${sub?`<p class="muted">${sub}</p>`:""}`}
+function home(){let done=db.tasks.filter(x=>x.done).length,total=db.tasks.length,pct=total?Math.round(done/total*100):0;return `
+<div class="welcome"><h1>Hello, learner! ✨</h1><div class="muted">A little progress is still progress.</div></div>
+<div class="card"><div class="row"><div><b>Today's tasks</b><div class="muted">${done} of ${total} completed</div></div><b>${pct}%</b></div><div class="progressbar"><span style="width:${pct}%"></span></div><button class="secondary" onclick="go('planner')">Open my planner</button></div>
+<h3>Explore your study space</h3><div class="grid">
+<button class="tile" onclick="go('recall')"><span class="emoji">🧠</span><b>Recall Room</b><small>Flashcards & quizzes</small></button>
+<button class="tile" onclick="go('vault')"><span class="emoji">📚</span><b>StudyVault</b><small>Notes & reviewers</small></button>
+<button class="tile" onclick="go('focus')"><span class="emoji">⏳</span><b>FocusSpace</b><small>Focus timer</small></button>
+<button class="tile" onclick="go('exams')"><span class="emoji">🗓️</span><b>ExamBuddy</b><small>Exam countdowns</small></button>
+<button class="tile" onclick="go('journal')"><span class="emoji">🌱</span><b>Little Lessons</b><small>Learning journal</small></button>
+<button class="tile" onclick="go('planner')"><span class="emoji">✅</span><b>Daily Planner</b><small>Tasks & deadlines</small></button></div>
+<div class="card"><b>Coming up</b>${db.exams.filter(e=>e.date>=new Date().toISOString().slice(0,10)).sort((a,b)=>a.date.localeCompare(b.date)).slice(0,2).map(e=>`<div class="item">${esc(e.name)} <span class="tag">${esc(e.date)}</span></div>`).join("")||'<p class="muted">No upcoming exams yet. Add one in ExamBuddy.</p>'}</div>`}
+function recall(){return `${shell("Recall Room","Create flashcards and test what you remember.")}<div class="card"><h3>Make a flashcard</h3><label>Subject</label><input id="csub" placeholder="e.g. General Mathematics"><label>Question / Front</label><textarea id="cq" placeholder="Write a question or term"></textarea><label>Answer / Back</label><textarea id="ca" placeholder="Write the answer"></textarea><button onclick="addCard()">Save flashcard</button></div><div class="card"><div class="row"><b>Your flashcards (${db.cards.length})</b><button class="secondary" onclick="startQuiz()">Practice quiz</button></div>${db.cards.map((c,i)=>`<div class="item"><span class="tag">${esc(c.subject||"General")}</span><b>${esc(c.q)}</b><p>${esc(c.a)}</p><button class="danger" onclick="del('cards',${i})">Delete</button></div>`).join("")||'<div class="empty">Your flashcards will appear here.</div>'}</div><div id="quiz"></div>`}
+function vault(){return `${shell("StudyVault","Keep your notes and reviewers together.")}<div class="card"><h3>New note</h3><label>Subject / folder</label><input id="nsub" placeholder="Subject"><label>Title</label><input id="ntitle" placeholder="Note title"><label>Content</label><textarea id="nbody" placeholder="Write your notes here..."></textarea><button onclick="addNote()">Save note</button></div><div class="card"><b>Saved notes (${db.notes.length})</b>${db.notes.map((n,i)=>`<div class="item"><span class="tag">${esc(n.subject)}</span><b>${esc(n.title)}</b><p>${esc(n.body)}</p><button class="danger" onclick="del('notes',${i})">Delete</button></div>`).join("")||'<div class="empty">No notes saved yet.</div>'}<p class="notice">Tip: you can paste text from your reviewers here. Large PDF files are not stored in this first version.</p></div>`}
+function focus(){let mm=String(Math.floor(remaining/60)).padStart(2,"0"),ss=String(remaining%60).padStart(2,"0");return `${shell("FocusSpace","A calm place to concentrate.")}<div class="card center"><div class="row"><button class="${mode==='focus'?'':'secondary'}" onclick="setMode('focus')">Focus · 25 min</button><button class="${mode==='break'?'':'secondary'}" onclick="setMode('break')">Break · 5 min</button></div><div class="bigtime" id="clock">${mm}:${ss}</div><button onclick="toggleTimer()" id="timerbtn">${running?"Pause":"Start focus"}</button> <button class="secondary" onclick="resetTimer()">Reset</button><p class="muted">Keep this page open while the timer runs.</p></div><div class="card"><b>Completed focus sessions</b><h2>${db.sessions.length}</h2><p class="muted">Sessions completed on this device.</p></div>`}
+function exams(){return `${shell("ExamBuddy","Keep track of your upcoming examinations.")}<div class="card"><h3>Add an exam</h3><label>Subject / exam name</label><input id="ename" placeholder="e.g. General Math"><label>Date</label><input id="edate" type="date"><label>Topics to review</label><textarea id="etopics" placeholder="List the topics..."></textarea><button onclick="addExam()">Save exam</button></div><div class="card"><b>Your exams</b>${db.exams.sort((a,b)=>a.date.localeCompare(b.date)).map((e,i)=>{let days=Math.ceil((new Date(e.date+"T00:00:00")-new Date(new Date().toDateString()))/86400000);return `<div class="item"><b>${esc(e.name)}</b><span class="tag">${days<0?"Past":days===0?"Today":days+" days left"}</span><p>${esc(e.date)} · ${esc(e.topics)}</p><button class="danger" onclick="del('exams',${i})">Delete</button></div>`}).join("")||'<div class="empty">No exams added yet.</div>'}</div>`}
+function planner(){return `${shell("Daily Planner","Small steps make big progress.")}<div class="card"><h3>Add a task</h3><input id="tasktext" placeholder="What do you need to do?"><div class="row"><input id="taskdate" type="date"><button onclick="addTask()">Add task</button></div></div><div class="card"><b>Your tasks</b>${db.tasks.map((t,i)=>`<div class="item"><label><input class="check" type="checkbox" ${t.done?"checked":""} onchange="toggleTask(${i},this.checked)">${esc(t.text)}</label><p>${esc(t.date||"No due date")}</p><button class="danger" onclick="del('tasks',${i})">Delete</button></div>`).join("")||'<div class="empty">Your task list is empty.</div>'}</div>`}
+function journal(){return `${shell("Little Lessons","Capture something you learned today.")}<div class="card"><h3>Today's learning log</h3><label>Date</label><input id="jdate" type="date" value="${new Date().toISOString().slice(0,10)}"><label>What did I learn?</label><textarea id="jlearn" placeholder="Today I learned..."></textarea><label>What was challenging?</label><textarea id="jhard" placeholder="Something I want to understand better..."></textarea><label>Reflection</label><textarea id="jreflect" placeholder="How did studying feel today?"></textarea><button onclick="addJournal()">Save entry</button></div><div class="card"><b>Past entries</b>${db.journal.map((j,i)=>`<div class="item"><b>${esc(j.date)}</b><p><b>Learned:</b> ${esc(j.learn)}</p><p><b>Challenge:</b> ${esc(j.hard)}</p><p>${esc(j.reflect)}</p><button class="danger" onclick="del('journal',${i})">Delete</button></div>`).join("")||'<div class="empty">Your reflections will appear here.</div>'}</div>`}
+function more(){return `${shell("More from StudyBloom","Your learning space, your way.")}<div class="grid"><button class="tile" onclick="go('exams')"><span class="emoji">🗓️</span><b>ExamBuddy</b><small>Exam schedules</small></button><button class="tile" onclick="go('journal')"><span class="emoji">🌱</span><b>Little Lessons</b><small>Learning journal</small></button><button class="tile" onclick="go('planner')"><span class="emoji">✅</span><b>Daily Planner</b><small>Tasks</small></button></div><div class="card"><h3>Backup your StudyBloom data</h3><p class="muted">Download a copy so you can keep your notes and progress safe.</p><button onclick="backup()">Export backup</button> <label class="btn secondary">Import backup<input type="file" accept="application/json" hidden onchange="restore(event)"></label><p class="notice">Your information is stored in this browser on this device. Clearing browser data may erase it. Export backups regularly.</p></div><div class="card"><b>About StudyBloom</b><p class="muted">A free personal study companion. No account or subscription required.</p></div>`}
+function render(){let views={home,recall,vault,focus,exams,planner,journal,more};app.innerHTML=(views[page]||home)();}
+function addCard(){let subject=$("#csub").value.trim(),q=$("#cq").value.trim(),a=$("#ca").value.trim();if(!q||!a)return alert("Please enter both a question and an answer.");db.cards.push({subject,q,a});save();render()}
+function addNote(){let subject=$("#nsub").value.trim(),title=$("#ntitle").value.trim(),body=$("#nbody").value.trim();if(!title||!body)return alert("Please enter a title and note.");db.notes.push({subject,title,body});save();render()}
+function addExam(){let name=$("#ename").value.trim(),date=$("#edate").value,topics=$("#etopics").value.trim();if(!name||!date)return alert("Please enter an exam name and date.");db.exams.push({name,date,topics});save();render()}
+function addTask(){let text=$("#tasktext").value.trim(),date=$("#taskdate").value;if(!text)return alert("Please enter a task.");db.tasks.push({text,date,done:false});save();render()}
+function toggleTask(i,v){db.tasks[i].done=v;save();render()}
+function addJournal(){let date=$("#jdate").value,learn=$("#jlearn").value.trim(),hard=$("#jhard").value.trim(),reflect=$("#jreflect").value.trim();if(!learn)return alert("Please write what you learned.");db.journal.unshift({date,learn,hard,reflect});save();render()}
+function del(k,i){if(confirm("Delete this item?")){db[k].splice(i,1);save();render()}}
+function startQuiz(){if(!db.cards.length)return alert("Add some flashcards first.");quizSet=[...db.cards].sort(()=>Math.random()-.5);quizIndex=0;showQuiz()}
+function showQuiz(){let c=quizSet[quizIndex],q=$("#quiz");if(!q)return; q.innerHTML=`<div class="card"><span class="tag">Card ${quizIndex+1} of ${quizSet.length}</span><h3>${esc(c.q)}</h3><button class="secondary" onclick="this.nextElementSibling.hidden=false">Show answer</button><p hidden>${esc(c.a)}</p><button onclick="nextQuiz()">Next card</button></div>`}
+function nextQuiz(){quizIndex++;if(quizIndex>=quizSet.length){$("#quiz").innerHTML='<div class="card center"><b>Review complete! 🌷</b></div>';return}showQuiz()}
+function setMode(m){mode=m;remaining=(m==="focus"?25:5)*60;running=false;if(timer)clearInterval(timer);render()}
+function toggleTimer(){if(running){clearInterval(timer);running=false;render();return}running=true;$("#timerbtn").textContent="Pause";timer=setInterval(()=>{remaining--;let c=$("#clock");if(c)c.textContent=String(Math.floor(remaining/60)).padStart(2,"0")+":"+String(remaining%60).padStart(2,"0");if(remaining<=0){clearInterval(timer);running=false;if(mode==="focus"){db.sessions.push({date:new Date().toISOString()});save()}alert(mode==="focus"?"Focus session complete! Time for a break.":"Break finished. Ready to focus?");remaining=(mode==="focus"?5:25)*60;mode=mode==="focus"?"break":"focus";render()}},1000)}
+function resetTimer(){if(timer)clearInterval(timer);running=false;remaining=(mode==="focus"?25:5)*60;render()}
+function backup(){let blob=new Blob([JSON.stringify(db,null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="studybloom-backup.json";a.click();URL.revokeObjectURL(a.href)}
+function restore(e){let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{try{let d=JSON.parse(r.result);db=Object.assign({tasks:[],cards:[],notes:[],exams:[],journal:[],sessions:[]},d);save();render();alert("Backup restored.")}catch{alert("That backup file could not be read.")}};r.readAsText(f)}
+if("serviceWorker" in navigator && location.protocol.startsWith("http"))window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+render();
+</script>
+</body></html>
