@@ -4,7 +4,7 @@
   "start_url": "./index.html",
   "display": "standalone",
   "background_color": "#f8f5fc",
-  "theme_color": "#7652a8",
+  "theme_color": "#241638",
   "icons": [
     {
       "src": "icon.svg",
@@ -12,5 +12,6 @@
       "type": "image/svg+xml",
       "purpose": "any maskable"
     }
-  ]
+  ],
+  "description": "StudyBloom \u2014 your personal study companion for planning, reviewing, and growing."
 }
